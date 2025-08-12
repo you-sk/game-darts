@@ -1,0 +1,63 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>ダーツゲーム</title>
+    <link rel="stylesheet" href="style.css">
+</head>
+<body>
+    <div class="container">
+        <h1>ダーツゲーム</h1>
+        
+        <div id="victory-modal" class="modal">
+            <div class="modal-content">
+                <h2>🎯 おめでとうございます！ 🎯</h2>
+                <p class="victory-message">
+                    <span id="victory-rounds"></span>ラウンドでクリアしました！
+                </p>
+                <button id="victory-new-game" class="btn btn-primary">新しいゲームを開始</button>
+            </div>
+        </div>
+        
+        <div class="game-area">
+            <div class="dartboard-container">
+                <svg id="dartboard" width="400" height="400" viewBox="0 0 400 400">
+                    <!-- ダーツボードはJavaScriptで生成 -->
+                </svg>
+                <div id="aim" class="aim"></div>
+            </div>
+            
+            <div class="game-info">
+                <div class="score-board">
+                    <h2>スコア</h2>
+                    <div class="current-score">
+                        <span id="score">501</span>
+                    </div>
+                    <div class="round-info">
+                        <p>ラウンド: <span id="round">1</span></p>
+                        <p>ダーツ残り: <span id="darts-left">3</span></p>
+                    </div>
+                </div>
+                
+                <div class="throw-history">
+                    <h3>投擲履歴</h3>
+                    <ul id="history-list"></ul>
+                </div>
+                
+                <div class="controls">
+                    <button id="throw-btn" class="btn btn-primary">ダーツを投げる</button>
+                    <button id="new-game-btn" class="btn btn-secondary">新しいゲーム</button>
+                </div>
+                
+                <div class="power-meter">
+                    <label>パワー: <span id="power-value">50</span>%</label>
+                    <input type="range" id="power-slider" min="0" max="100" value="50">
+                </div>
+            </div>
+        </div>
+    </div>
+    
+    <script src="script.js"></script>
+</body>
+</html>
