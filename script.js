@@ -5,6 +5,11 @@ class DartsGame {
         this.dartsLeft = 3;
         this.throwHistory = [];
         this.dartMarkers = [];
+        this.combo = 0;
+        this.lastScores = [];
+        
+        // サウンドマネージャー初期化
+        this.soundManager = new SoundManager();
         
         this.initializeDartboard();
         this.setupEventListeners();
@@ -178,6 +183,7 @@ class DartsGame {
         });
         
         throwBtn.addEventListener('click', () => {
+            this.soundManager.play('click');
             if (this.dartsLeft > 0) {
                 const centerX = 200;
                 const centerY = 200;
@@ -191,11 +197,20 @@ class DartsGame {
         });
         
         newGameBtn.addEventListener('click', () => {
+            this.soundManager.play('click');
             this.resetGame();
         });
         
         powerSlider.addEventListener('input', (e) => {
             powerValue.textContent = e.target.value;
+        });
+        
+        // サウンドトグルボタン
+        const soundToggle = document.getElementById('sound-toggle');
+        soundToggle.addEventListener('click', () => {
+            const enabled = this.soundManager.toggle();
+            soundToggle.textContent = enabled ? '🔊' : '🔇';
+            this.soundManager.play('click');
         });
     }
     
@@ -258,10 +273,30 @@ class DartsGame {
             area = 'ミス';
         }
         
-        // ボード内に当たった場合のみマーカーを表示（ミスでも190以内なら表示）
+        // ボード内に当たった場合のみエフェクトを表示
         if (distance <= 190) {
-            this.addDartMarker(finalX, finalY);
+            this.addCameraZoom(finalX, finalY);
+            // 得点が入った場合のみマーカーを表示
+            if (score > 0) {
+                this.addDartMarker(finalX, finalY);
+            }
+            this.addThrowAnimation(x, y, finalX, finalY);
         }
+        
+        // サウンド再生
+        if (score === 50) {
+            this.soundManager.play('bullseye');
+        } else if (score >= 40) {
+            this.soundManager.play('highScore');
+        } else if (score > 0) {
+            this.soundManager.play('hit');
+        } else {
+            this.soundManager.play('miss');
+        }
+        
+        // コンボチェック
+        this.checkCombo(score);
+        
         this.showScorePopup(finalX, finalY, score);
         
         if (!isNaN(score)) {
@@ -363,12 +398,16 @@ class DartsGame {
     }
     
     gameWon() {
+        this.soundManager.play('victory');
         const modal = document.getElementById('victory-modal');
         const roundsSpan = document.getElementById('victory-rounds');
         const newGameBtn = document.getElementById('victory-new-game');
         
         roundsSpan.textContent = this.round;
         modal.classList.add('show');
+        
+        // 花火エフェクト
+        this.createFireworks();
         
         newGameBtn.addEventListener('click', () => {
             modal.classList.remove('show');
@@ -381,9 +420,152 @@ class DartsGame {
         this.round = 1;
         this.dartsLeft = 3;
         this.throwHistory = [];
+        this.combo = 0;
+        this.lastScores = [];
         this.clearDartMarkers();
         this.updateDisplay();
         this.updateHistory();
+    }
+    
+    // 投擲アニメーション
+    addThrowAnimation(startX, startY, endX, endY) {
+        const svg = document.getElementById('dartboard');
+        const line = document.createElementNS('http://www.w3.org/2000/svg', 'line');
+        
+        line.setAttribute('x1', startX);
+        line.setAttribute('y1', startY);
+        line.setAttribute('x2', startX);
+        line.setAttribute('y2', startY);
+        line.setAttribute('stroke', '#ff6b6b');
+        line.setAttribute('stroke-width', '2');
+        line.setAttribute('stroke-linecap', 'round');
+        line.style.filter = 'drop-shadow(0 0 5px rgba(255, 107, 107, 0.5))';
+        
+        svg.appendChild(line);
+        
+        // アニメーション
+        let progress = 0;
+        const animate = () => {
+            progress += 0.1;
+            if (progress <= 1) {
+                const currentX = startX + (endX - startX) * progress;
+                const currentY = startY + (endY - startY) * progress;
+                line.setAttribute('x2', currentX);
+                line.setAttribute('y2', currentY);
+                requestAnimationFrame(animate);
+            } else {
+                setTimeout(() => line.remove(), 100);
+            }
+        };
+        requestAnimationFrame(animate);
+    }
+    
+    // コンボチェック
+    checkCombo(score) {
+        if (score >= 30) {
+            this.combo++;
+            this.lastScores.push(score);
+            
+            if (this.combo >= 3) {
+                this.soundManager.play('combo');
+                this.showComboEffect(this.combo);
+            }
+        } else {
+            this.combo = 0;
+            this.lastScores = [];
+        }
+    }
+    
+    // コンボエフェクト
+    showComboEffect(comboCount) {
+        const svg = document.getElementById('dartboard');
+        const text = document.createElementNS('http://www.w3.org/2000/svg', 'text');
+        
+        text.setAttribute('x', 200);
+        text.setAttribute('y', 100);
+        text.setAttribute('text-anchor', 'middle');
+        text.setAttribute('fill', '#ffd700');
+        text.setAttribute('font-size', '40');
+        text.setAttribute('font-weight', 'bold');
+        text.style.filter = 'drop-shadow(2px 2px 4px rgba(0, 0, 0, 0.5))';
+        text.textContent = `${comboCount}x COMBO!`;
+        
+        svg.appendChild(text);
+        
+        // アニメーション
+        let scale = 0;
+        let opacity = 1;
+        const animate = () => {
+            scale += 0.05;
+            opacity -= 0.02;
+            
+            text.setAttribute('transform', `translate(200, 100) scale(${1 + scale}) translate(-200, -100)`);
+            text.setAttribute('opacity', opacity);
+            
+            if (opacity > 0) {
+                requestAnimationFrame(animate);
+            } else {
+                text.remove();
+            }
+        };
+        requestAnimationFrame(animate);
+    }
+    
+    // カメラズーム効果
+    addCameraZoom(targetX, targetY) {
+        const svg = document.getElementById('dartboard');
+        const duration = 500;
+        const originalViewBox = '0 0 400 400';
+        
+        // ズーム先の座標を計算
+        const zoomLevel = 2;
+        const zoomWidth = 400 / zoomLevel;
+        const zoomHeight = 400 / zoomLevel;
+        const zoomX = Math.max(0, Math.min(200, targetX - zoomWidth / 2));
+        const zoomY = Math.max(0, Math.min(200, targetY - zoomHeight / 2));
+        
+        // ズームイン
+        svg.style.transition = `all ${duration}ms cubic-bezier(0.25, 0.46, 0.45, 0.94)`;
+        svg.setAttribute('viewBox', `${zoomX} ${zoomY} ${zoomWidth} ${zoomHeight}`);
+        
+        // ズームアウト
+        setTimeout(() => {
+            svg.setAttribute('viewBox', originalViewBox);
+            setTimeout(() => {
+                svg.style.transition = '';
+            }, duration);
+        }, duration);
+    }
+    
+    // 花火エフェクト
+    createFireworks() {
+        const container = document.querySelector('.container');
+        
+        for (let i = 0; i < 5; i++) {
+            setTimeout(() => {
+                const firework = document.createElement('div');
+                firework.className = 'firework';
+                firework.style.left = Math.random() * 100 + '%';
+                firework.style.top = Math.random() * 50 + '%';
+                container.appendChild(firework);
+                
+                // パーティクル生成
+                for (let j = 0; j < 20; j++) {
+                    const particle = document.createElement('div');
+                    particle.className = 'particle';
+                    const angle = (j / 20) * Math.PI * 2;
+                    const velocity = 100 + Math.random() * 100;
+                    
+                    particle.style.setProperty('--dx', Math.cos(angle) * velocity + 'px');
+                    particle.style.setProperty('--dy', Math.sin(angle) * velocity + 'px');
+                    particle.style.backgroundColor = `hsl(${Math.random() * 360}, 100%, 50%)`;
+                    
+                    firework.appendChild(particle);
+                }
+                
+                setTimeout(() => firework.remove(), 1500);
+            }, i * 300);
+        }
     }
     
     updateDisplay() {
