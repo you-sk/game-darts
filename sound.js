@@ -37,6 +37,8 @@ class SoundManager {
         this.sounds.victory = () => this.createVictorySound();
         // コンボ音
         this.sounds.combo = () => this.createComboSound();
+        // バースト音
+        this.sounds.burst = () => this.createBurstSound();
     }
     
     createHitSound() {
@@ -183,6 +185,30 @@ class SoundManager {
         
         oscillator.start(this.audioContext.currentTime);
         oscillator.stop(this.audioContext.currentTime + duration);
+    }
+    
+    createBurstSound() {
+        // 不協和音でバーストを表現
+        const duration = 0.5;
+        const frequencies = [150, 175, 195];  // 不協和音
+        
+        frequencies.forEach((freq, i) => {
+            const oscillator = this.audioContext.createOscillator();
+            const gainNode = this.audioContext.createGain();
+            
+            oscillator.connect(gainNode);
+            gainNode.connect(this.masterGain);
+            
+            oscillator.type = 'sawtooth';
+            oscillator.frequency.setValueAtTime(freq, this.audioContext.currentTime);
+            oscillator.frequency.exponentialRampToValueAtTime(freq * 0.5, this.audioContext.currentTime + duration);
+            
+            gainNode.gain.setValueAtTime(0.2, this.audioContext.currentTime);
+            gainNode.gain.exponentialRampToValueAtTime(0.01, this.audioContext.currentTime + duration);
+            
+            oscillator.start(this.audioContext.currentTime + i * 0.05);
+            oscillator.stop(this.audioContext.currentTime + duration);
+        });
     }
     
     play(soundName) {

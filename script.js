@@ -7,6 +7,11 @@ class DartsGame {
         this.dartMarkers = [];
         this.combo = 0;
         this.lastScores = [];
+        this.roundStartScore = 501;  // ラウンド開始時のスコア
+        this.currentRoundThrows = [];  // 現在のラウンドの投擲
+        
+        // ゲーム設定
+        this.doubleOut = false;  // ダブルアウトルール（デフォルトOFF）
         
         // サウンドマネージャー初期化
         this.soundManager = new SoundManager();
@@ -22,7 +27,8 @@ class DartsGame {
         const centerY = 200;
         
         const segments = 20;
-        const numbers = [20, 1, 18, 4, 13, 6, 10, 15, 2, 17, 3, 19, 7, 16, 8, 11, 14, 9, 12, 5, 20];
+        // 標準的なダーツボード配置（20が真上から始まる時計回り）
+        const numbers = [20, 1, 18, 4, 13, 6, 10, 15, 2, 17, 3, 19, 7, 16, 8, 11, 14, 9, 12, 5];
         const angleStep = 360 / segments;
         const startAngle = -90 - angleStep / 2;
         
@@ -212,6 +218,12 @@ class DartsGame {
             soundToggle.textContent = enabled ? '🔊' : '🔇';
             this.soundManager.play('click');
         });
+        
+        // ダブルアウト設定
+        const doubleOutCheck = document.getElementById('double-out-check');
+        doubleOutCheck.addEventListener('change', (e) => {
+            this.doubleOut = e.target.checked;
+        });
     }
     
     throwDart(x, y) {
@@ -240,9 +252,12 @@ class DartsGame {
             area = 'ブル';
         } else if (distance <= 190) {
             const angle = Math.atan2(finalY - centerY, finalX - centerX) * 180 / Math.PI;
-            const normalizedAngle = (angle + 90 + 9) % 360;
+            // 角度を0-360に正規化し、20番が真上に来るように調整（+9度の微調整）
+            let normalizedAngle = (angle + 90 + 9) % 360;
+            if (normalizedAngle < 0) normalizedAngle += 360;
             const segment = Math.floor(normalizedAngle / 18);
             
+            // ダーツボードの配置（20が真上から始まる時計回り）
             const numbers = [20, 1, 18, 4, 13, 6, 10, 15, 2, 17, 3, 19, 7, 16, 8, 11, 14, 9, 12, 5];
             const baseScore = numbers[segment % 20];
             
@@ -299,24 +314,52 @@ class DartsGame {
         
         this.showScorePopup(finalX, finalY, score);
         
-        if (!isNaN(score)) {
-            this.score = Math.max(0, this.score - score);
+        // 現在のラウンドの投擲を記録
+        this.currentRoundThrows.push({ score, area, multiplier });
+        
+        // バーストチェック
+        let isBurst = false;
+        const newScore = this.score - score;
+        
+        // オーバーした場合
+        if (newScore < 0) {
+            isBurst = true;
         }
+        // ちょうど1点残った場合（最後は最低2点以上必要）
+        else if (newScore === 1) {
+            isBurst = true;
+        }
+        // ダブルアウトルールがONで0点になった場合
+        else if (newScore === 0 && this.doubleOut && multiplier !== 2) {
+            isBurst = true;
+        }
+        
+        // ダーツは投げたので減らす
         this.dartsLeft--;
         
-        this.throwHistory.unshift({
-            round: this.round,
-            dart: 4 - this.dartsLeft,
-            score: score,
-            area: area
-        });
-        
-        this.updateHistory();
-        
-        if (this.score === 0) {
-            this.gameWon();
-        } else if (this.dartsLeft === 0) {
-            this.nextRound();
+        if (isBurst) {
+            // バースト処理
+            this.handleBurst();
+        } else {
+            // 正常な投擲
+            if (!isNaN(score)) {
+                this.score = newScore;
+            }
+            
+            this.throwHistory.unshift({
+                round: this.round,
+                dart: 4 - this.dartsLeft,
+                score: score,
+                area: area
+            });
+            
+            this.updateHistory();
+            
+            if (this.score === 0) {
+                this.gameWon();
+            } else if (this.dartsLeft === 0) {
+                this.nextRound();
+            }
         }
         
         this.updateDisplay();
@@ -389,7 +432,47 @@ class DartsGame {
     nextRound() {
         this.round++;
         this.dartsLeft = 3;
+        this.roundStartScore = this.score;  // 次のラウンド開始時のスコアを保存
+        this.currentRoundThrows = [];
         this.clearDartMarkers();
+    }
+    
+    handleBurst() {
+        // バースト演出
+        this.soundManager.play('burst');
+        this.showBurstMessage();
+        
+        // スコアをラウンド開始時に戻す
+        this.score = this.roundStartScore;
+        
+        // バーストを履歴に記録
+        this.throwHistory.unshift({
+            round: this.round,
+            dart: '---',
+            score: 'BURST',
+            area: 'バースト'
+        });
+        
+        this.updateHistory();
+        this.updateDisplay();  // すぐにスコア表示を更新
+        
+        // 残りのダーツがある場合はそのまま、なければ次のラウンドへ
+        if (this.dartsLeft === 0) {
+            setTimeout(() => {
+                this.nextRound();
+                this.updateDisplay();
+            }, 1500);
+        }
+    }
+    
+    showBurstMessage() {
+        const container = document.querySelector('.dartboard-container');
+        const message = document.createElement('div');
+        message.className = 'burst-message';
+        message.textContent = 'BURST!';
+        container.appendChild(message);
+        
+        setTimeout(() => message.remove(), 1000);
     }
     
     clearDartMarkers() {
@@ -422,6 +505,8 @@ class DartsGame {
         this.throwHistory = [];
         this.combo = 0;
         this.lastScores = [];
+        this.roundStartScore = 501;
+        this.currentRoundThrows = [];
         this.clearDartMarkers();
         this.updateDisplay();
         this.updateHistory();
